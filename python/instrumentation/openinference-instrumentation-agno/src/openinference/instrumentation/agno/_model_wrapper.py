@@ -322,25 +322,7 @@ class _ModelWrapper:
 
             # Extract and set token usage from the response
             if hasattr(response, "response_usage") and response.response_usage:
-                metrics = response.response_usage
-
-                # Set token usage attributes
-                if hasattr(metrics, "input_tokens") and metrics.input_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_PROMPT, metrics.input_tokens)
-
-                if hasattr(metrics, "output_tokens") and metrics.output_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_COMPLETION, metrics.output_tokens)
-
-                # Set cache-related tokens if available
-                if hasattr(metrics, "cache_read_tokens") and metrics.cache_read_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_READ, metrics.cache_read_tokens
-                    )
-
-                if hasattr(metrics, "cache_write_tokens") and metrics.cache_write_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_WRITE, metrics.cache_write_tokens
-                    )
+                _set_span_token_usage(response, span)
 
             return response
 
@@ -393,25 +375,7 @@ class _ModelWrapper:
 
             # Extract and set token usage from the final response
             if final_response_with_metrics and final_response_with_metrics.response_usage:
-                metrics = final_response_with_metrics.response_usage
-
-                # Set token usage attributes
-                if hasattr(metrics, "input_tokens") and metrics.input_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_PROMPT, metrics.input_tokens)
-
-                if hasattr(metrics, "output_tokens") and metrics.output_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_COMPLETION, metrics.output_tokens)
-
-                # Set cache-related tokens if available
-                if hasattr(metrics, "cache_read_tokens") and metrics.cache_read_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_READ, metrics.cache_read_tokens
-                    )
-
-                if hasattr(metrics, "cache_write_tokens") and metrics.cache_write_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_WRITE, metrics.cache_write_tokens
-                    )
+                _set_span_token_usage(final_response_with_metrics, span)
 
     async def arun(
         self,
@@ -448,28 +412,7 @@ class _ModelWrapper:
 
             # Extract and set token usage from the response
             if hasattr(response, "response_usage") and response.response_usage:
-                metrics = response.response_usage
-
-                # Set token usage attributes
-                if hasattr(metrics, "input_tokens") and metrics.input_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_PROMPT, metrics.input_tokens)
-
-                if hasattr(metrics, "output_tokens") and metrics.output_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_COMPLETION, metrics.output_tokens)
-
-                if hasattr(metrics, "total_tokens") and metrics.total_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_TOTAL, metrics.total_tokens)
-
-                # Set cache-related tokens if available
-                if hasattr(metrics, "cache_read_tokens") and metrics.cache_read_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_READ, metrics.cache_read_tokens
-                    )
-
-                if hasattr(metrics, "cache_write_tokens") and metrics.cache_write_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_WRITE, metrics.cache_write_tokens
-                    )
+                _set_span_token_usage(response, span)
 
             span.set_attributes(dict(_output_value_and_mime_type(output_message)))
             return response
@@ -526,25 +469,32 @@ class _ModelWrapper:
 
             # Extract and set token usage from the final response
             if final_response_with_metrics and final_response_with_metrics.response_usage:
-                metrics = final_response_with_metrics.response_usage
+                _set_span_token_usage(final_response_with_metrics, span)
 
-                # Set token usage attributes
-                if hasattr(metrics, "input_tokens") and metrics.input_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_PROMPT, metrics.input_tokens)
+def _set_span_token_usage(response: Any, span: Any):
+    if hasattr(response, "response_usage") and response.response_usage:
+        metrics = response.response_usage
 
-                if hasattr(metrics, "output_tokens") and metrics.output_tokens:
-                    span.set_attribute(LLM_TOKEN_COUNT_COMPLETION, metrics.output_tokens)
+        prompt_token: int = metrics.input_tokens if hasattr(metrics, "input_tokens") else 0
+        completion_token: int = metrics.output_tokens if hasattr(metrics, "output_tokens") else 0
+        total_token: int = metrics.total_tokens if hasattr(metrics, "total_tokens") else 0
 
-                # Set cache-related tokens if available
-                if hasattr(metrics, "cache_read_tokens") and metrics.cache_read_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_READ, metrics.cache_read_tokens
-                    )
+        cache_read_token: int = metrics.cache_read_tokens if hasattr(metrics, "cache_read_tokens") else 0
+        cache_write_token: int = metrics.cache_write_tokens if hasattr(metrics, "cache_write_tokens") else 0
 
-                if hasattr(metrics, "cache_write_tokens") and metrics.cache_write_tokens:
-                    span.set_attribute(
-                        LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_WRITE, metrics.cache_write_tokens
-                    )
+        span.set_attribute("llm.token_count.completion", completion_token)
+        span.set_attribute("llm.token_count.total", total_token)
+
+        if cache_read_token or cache_write_token:
+            span.set_attribute(
+                "llm.token_count.prompt",
+                # Need to do this to avoid double counting cache tokens when calculate the cost
+                prompt_token - cache_read_token - cache_write_token,
+            )
+            span.set_attribute("llm.token_count.input_cache_read", cache_read_token)
+            span.set_attribute("llm.token_count.input_cache_write", cache_write_token)
+        else:
+            span.set_attribute("llm.token_count.prompt", prompt_token)
 
 
 # span attributes
