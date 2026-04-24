@@ -1,9 +1,23 @@
 # @arizeai/openinference-core
 
+## 2.0.8
+
+### Patch Changes
+
+- Updated dependencies [e09ce3f]
+  - @arizeai/openinference-semantic-conventions@2.3.0
+
+## 2.0.7
+
+### Patch Changes
+
+- 4eebba3: Fix `withSpan` to properly handle synchronous errors, preserve `this` binding on the wrapped function, defer default tracer resolution until invocation time, and clarify the agent-facing docs/examples
+
 ## 2.0.6
 
 ### Patch Changes
 
+- 3944459: Bundle hand-written docs in the npm package and export TraceConfig type and generateTraceConfig
 - Updated dependencies [7eb1c88]
   - @arizeai/openinference-semantic-conventions@2.2.0
 

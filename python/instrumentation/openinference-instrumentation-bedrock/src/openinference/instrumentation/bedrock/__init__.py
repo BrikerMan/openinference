@@ -77,6 +77,7 @@ from openinference.instrumentation.bedrock._rag_wrappers import (
     _retrieve_wrapper,
 )
 from openinference.instrumentation.bedrock._wrappers import (
+    _apply_guardrail_wrapper,
     _ConverseStream,
     _InvokeAgentWithResponseStream,
     _InvokeModelWithResponseStream,
@@ -147,6 +148,9 @@ class InstrumentedClient(BaseClient):  # type: ignore
 
     retrieve_and_generate_stream: Callable[..., Any]
     _unwrapped_retrieve_and_generate_stream: Callable[..., Any]
+
+    apply_guardrail: Callable[..., Any]
+    _unwrapped_apply_guardrail: Callable[..., Any]
 
 
 class BufferedStreamingBody(StreamingBody):  # type: ignore
@@ -324,6 +328,8 @@ def _instrument_client(
             client.converse = _model_converse_wrapper(tracer)(client)
             client._unwrapped_converse_stream = client.converse_stream
             client.converse_stream = _ConverseStream(tracer)(client.converse_stream)
+        client._unwrapped_apply_guardrail = client.apply_guardrail
+        client.apply_guardrail = _apply_guardrail_wrapper(tracer)(client)
 
     return client
 
@@ -679,9 +685,9 @@ class BedrockInstrumentor(BaseInstrumentor):  # type: ignore
         botocore = import_module(_BASE_MODULE)
         self._original_client_creator = boto.ClientCreator.create_client
         wrap_function_wrapper(
-            module=_MODULE,
-            name="ClientCreator.create_client",
-            wrapper=_sync_client_creation_wrapper(
+            _MODULE,
+            "ClientCreator.create_client",
+            _sync_client_creation_wrapper(
                 tracer=self._tracer,
                 module_version=botocore.__version__,
             ),
@@ -691,9 +697,9 @@ class BedrockInstrumentor(BaseInstrumentor):  # type: ignore
             aioboto = import_module(_AIO_MODULE)
             self._original_aio_client_creator = aioboto.AioClientCreator.create_client
             wrap_function_wrapper(
-                module=_AIO_MODULE,
-                name="AioClientCreator.create_client",
-                wrapper=_async_client_creation_wrapper(
+                _AIO_MODULE,
+                "AioClientCreator.create_client",
+                _async_client_creation_wrapper(
                     tracer=self._tracer,
                     # Converse check uses botocore version (same as sync);
                     # aiobotocore wraps botocore.
